@@ -209,7 +209,7 @@ func (fixture *cliFixture) registerListLocation(t *testing.T, identity, path str
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(identity, path); err != nil {
+	if _, err := store.Register(identity, path); err != nil {
 		t.Fatal(err)
 	}
 }

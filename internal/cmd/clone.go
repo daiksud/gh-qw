@@ -371,7 +371,7 @@ func cloneRunOrdered(
 		if err != nil {
 			return fmt.Errorf("clone %q: %w", input, err)
 		}
-		if err := deps.Registry.Register(item.spec.Identity.String(), path); err != nil {
+		if _, err := deps.Registry.Register(item.spec.Identity.String(), path); err != nil {
 			return fmt.Errorf("repository acquired at %q but location registration failed: %w", path, err)
 		}
 		if err := commandWritePath(stdout, path); err != nil {
@@ -465,7 +465,7 @@ func cloneRunParallel(
 			)
 			<-semaphore
 			if err == nil {
-				if registerErr := deps.Registry.Register(job.item.spec.Identity.String(), path); registerErr != nil {
+				if _, registerErr := deps.Registry.Register(job.item.spec.Identity.String(), path); registerErr != nil {
 					err = fmt.Errorf("repository acquired at %q but location registration failed: %w", path, registerErr)
 				}
 			}
@@ -760,7 +760,7 @@ func commandWritePath(output io.Writer, path string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintln(output, local.NormalizePathForOutput(path)); err != nil {
+	if err := commandWriteAll(output, []byte(local.NormalizePathForOutput(path)+"\n")); err != nil {
 		return fmt.Errorf("write repository path: %w", err)
 	}
 	return nil

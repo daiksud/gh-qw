@@ -64,14 +64,21 @@ func NewAddCommand(deps AddDependencies) *cobra.Command {
 	}
 	repositoryMoveApplyDefaults(&movement)
 
-	var move, worktree, makeBranch, resetBranch, detach, orphan, force, changeDirectory bool
+	var all, move, worktree, makeBranch, resetBranch, detach, orphan, force, changeDirectory bool
 	var selector string
 	command := &cobra.Command{
-		Use:           "add [--move|--worktree] <path-or-slot> [start-point]",
-		Short:         "Register an existing repository or add a linked worktree",
+		Use:           "add {--all | [--move] <path> | --worktree <slot> [start-point]}",
+		Short:         "Register existing repositories or add a linked worktree",
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		Args: func(command *cobra.Command, args []string) error {
+			worktreeOptions := command.Flags().Changed("repo") || makeBranch || resetBranch || detach || orphan || force
+			if all {
+				if len(args) != 0 || move || worktree || worktreeOptions || changeDirectory {
+					return newCommandUsageError(errors.New("--all takes no arguments and cannot be combined with other add modes or options"))
+				}
+				return nil
+			}
 			if changeDirectory && os.Getenv("GHQW_SHELL_CD") != "1" {
 				return newCommandUsageError(errors.New("--cd requires shell integration; initialize with eval \"$(gh qw shell-init zsh)\" (or bash)"))
 			}
@@ -105,7 +112,7 @@ func NewAddCommand(deps AddDependencies) *cobra.Command {
 			if err := cobra.ExactArgs(1)(command, args); err != nil {
 				return newCommandUsageError(err)
 			}
-			if command.Flags().Changed("repo") || makeBranch || resetBranch || detach || orphan || force {
+			if worktreeOptions {
 				return newCommandUsageError(errors.New("worktree-specific flags require --worktree"))
 			}
 			return nil
@@ -143,10 +150,15 @@ func NewAddCommand(deps AddDependencies) *cobra.Command {
 				return worktreeAddRun(command.Context(), runtime, request)
 			}
 			movement.Registry = deps.Registry
+			if all {
+				movement.Stdout, movement.Stderr = command.OutOrStdout(), command.ErrOrStderr()
+				return addAllRepositories(command.Context(), movement)
+			}
 			return addRepository(command.Context(), movement, deps.Registry, args[0], move, command.OutOrStdout())
 		},
 	}
 	flags := command.Flags()
+	flags.BoolVar(&all, "all", false, "Register matching <host>/<owner>/<repo> checkouts under the configured root")
 	flags.BoolVar(&move, "move", false, "Move an existing repository into the configured root")
 	flags.BoolVar(&worktree, "worktree", false, "Create a linked Git worktree instead of registering a repository")
 	flags.BoolVar(&changeDirectory, "cd", false, "Change the invoking shell's directory after success (requires shell-init)")
@@ -191,7 +203,7 @@ func addRepository(ctx context.Context, deps RepositoryMoveDependencies, store L
 		if !moved {
 			return fmt.Errorf("repository %q was not moved", item.identity)
 		}
-		if err := store.Register(item.identity, item.destination); err != nil {
+		if _, err := store.Register(item.identity, item.destination); err != nil {
 			return fmt.Errorf("repository moved to %q but registration failed: %w", item.destination, err)
 		}
 		return commandWritePath(stdout, item.destination)
@@ -209,7 +221,7 @@ func addRepository(ctx context.Context, deps RepositoryMoveDependencies, store L
 	if err != nil {
 		return fmt.Errorf("identify repository to add: %w", err)
 	}
-	if err := store.Register(spec.Identity.String(), snapshot.Path); err != nil {
+	if _, err := store.Register(spec.Identity.String(), snapshot.Path); err != nil {
 		return fmt.Errorf("register repository location: %w", err)
 	}
 	return commandWritePath(stdout, snapshot.Path)

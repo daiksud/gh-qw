@@ -67,11 +67,11 @@ func TestRegistrationAndForgetLeaveRepositoryUntouched(t *testing.T) {
 		t.Fatal(err)
 	}
 	identity := "github.com/acme/api"
-	if err := store.Register(identity, repo); err != nil {
-		t.Fatal(err)
+	if added, err := store.Register(identity, repo); err != nil || !added {
+		t.Fatalf("first registration = %t, %v, want true, nil", added, err)
 	}
-	if err := store.Register(identity, repo); err != nil {
-		t.Fatalf("idempotent add: %v", err)
+	if added, err := store.Register(identity, repo); err != nil || added {
+		t.Fatalf("idempotent registration = %t, %v, want false, nil", added, err)
 	}
 	other, _ := NewStoreAt(registryPath)
 	entries, err := other.List()
@@ -134,7 +134,7 @@ func TestConflictsAndMalformedFileAreFailClosed(t *testing.T) {
 	store, _ := NewStoreAt(path)
 	first := filepath.Join(base, "first")
 	second := filepath.Join(base, "second")
-	if err := store.Register("github.com/acme/one", first); err != nil {
+	if _, err := store.Register("github.com/acme/one", first); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -146,8 +146,8 @@ func TestConflictsAndMalformedFileAreFailClosed(t *testing.T) {
 		{"github.com/acme/two", "relative", ErrInvalid},
 		{"acme/two", second, ErrInvalid},
 	} {
-		if err := store.Register(tc.id, tc.path); !errors.Is(err, tc.want) {
-			t.Errorf("register %q %q: %v, want %v", tc.id, tc.path, err, tc.want)
+		if added, err := store.Register(tc.id, tc.path); added || !errors.Is(err, tc.want) {
+			t.Errorf("register %q %q = %t, %v, want false, %v", tc.id, tc.path, added, err, tc.want)
 		}
 	}
 	entries, err := store.List()
@@ -158,7 +158,7 @@ func TestConflictsAndMalformedFileAreFailClosed(t *testing.T) {
 	if err := os.WriteFile(path, broken, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register("github.com/acme/two", second); !errors.Is(err, ErrInvalid) {
+	if _, err := store.Register("github.com/acme/two", second); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("malformed file was accepted: %v", err)
 	}
 	current, _ := os.ReadFile(path)
@@ -171,13 +171,13 @@ func TestWriterLockPreventsUncoordinatedUpdate(t *testing.T) {
 	base := t.TempDir()
 	path := filepath.Join(base, "repositories.toml")
 	store, _ := NewStoreAt(path)
-	if err := store.Register("github.com/acme/first", filepath.Join(base, "first")); err != nil {
+	if _, err := store.Register("github.com/acme/first", filepath.Join(base, "first")); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Mkdir(path+".lock", 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register("github.com/acme/second", filepath.Join(base, "second")); err == nil {
+	if _, err := store.Register("github.com/acme/second", filepath.Join(base, "second")); err == nil {
 		t.Fatal("registration succeeded while locked")
 	}
 	// Reads must not bypass the writer lock and see an inconsistent state.
@@ -202,14 +202,14 @@ func TestIdempotentRegistrationDoesNotReplaceRegistryFile(t *testing.T) {
 	}
 	id := "github.com/acme/api"
 	location := filepath.Join(base, "api")
-	if err := store.Register(id, location); err != nil {
+	if _, err := store.Register(id, location); err != nil {
 		t.Fatal(err)
 	}
 	before, err := os.Stat(registryPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(id, location); err != nil {
+	if _, err := store.Register(id, location); err != nil {
 		t.Fatal(err)
 	}
 	after, err := os.Stat(registryPath)
@@ -236,10 +236,10 @@ func TestRelocateUpdatesOnlyExpectedRegistration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := store.Register(identity, previous); err != nil {
+	if _, err := store.Register(identity, previous); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register("github.com/acme/other", other); err != nil {
+	if _, err := store.Register("github.com/acme/other", other); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Relocate(identity, other, next); !errors.Is(err, ErrConflict) {
@@ -269,7 +269,7 @@ func TestForgetAtDoesNotDeleteReplacedRegistration(t *testing.T) {
 	identity := "github.com/acme/api"
 	previous := filepath.Join(base, "previous")
 	replacement := filepath.Join(base, "replacement")
-	if err := store.Register(identity, replacement); err != nil {
+	if _, err := store.Register(identity, replacement); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.ForgetAt(identity, previous); !errors.Is(err, ErrConflict) {
@@ -313,10 +313,10 @@ func TestSymlinkAliasRegistrationIsRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register("github.com/acme/first", real); err != nil {
+	if _, err := store.Register("github.com/acme/first", real); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register("github.com/acme/second", alias); !errors.Is(err, ErrConflict) {
+	if _, err := store.Register("github.com/acme/second", alias); !errors.Is(err, ErrConflict) {
 		t.Fatalf("alias registration: %v", err)
 	}
 }

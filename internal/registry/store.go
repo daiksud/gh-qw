@@ -80,13 +80,14 @@ func (s *Store) List() (map[string]string, error) {
 }
 
 // Register records an existing main repository after the caller has validated
-// its Git association. No directory is moved or created at the target path.
-func (s *Store) Register(identity, path string) error {
+// its Git association. It reports whether this call added a new mapping.
+// No directory is moved or created at the target path.
+func (s *Store) Register(identity, path string) (bool, error) {
 	if _, err := repospec.ParseIdentity(identity); err != nil {
-		return fmt.Errorf("register repository: %w: invalid identity: %v", ErrInvalid, err)
+		return false, fmt.Errorf("register repository: %w: invalid identity: %v", ErrInvalid, err)
 	}
 	if path == "" || !filepath.IsAbs(path) {
-		return fmt.Errorf("register repository: %w: location must be absolute", ErrInvalid)
+		return false, fmt.Errorf("register repository: %w: location must be absolute", ErrInvalid)
 	}
 	path = filepath.Clean(path)
 	return s.modify(func(entries map[string]string) (bool, error) {
@@ -128,7 +129,7 @@ func (s *Store) Relocate(identity, previous, next string) error {
 	}
 	previous = filepath.Clean(previous)
 	next = filepath.Clean(next)
-	return s.modify(func(entries map[string]string) (bool, error) {
+	_, err := s.modify(func(entries map[string]string) (bool, error) {
 		current, exists := entries[identity]
 		if !exists {
 			return false, fmt.Errorf("%w: %q", ErrNotFound, identity)
@@ -162,6 +163,7 @@ func (s *Store) Relocate(identity, previous, next string) error {
 		entries[identity] = next
 		return true, nil
 	})
+	return err
 }
 
 // Forget removes an explicit mapping only; it never mutates the filesystem
@@ -170,13 +172,14 @@ func (s *Store) Forget(identity string) error {
 	if _, err := repospec.ParseIdentity(identity); err != nil {
 		return fmt.Errorf("forget repository: %w: invalid identity: %v", ErrInvalid, err)
 	}
-	return s.modify(func(entries map[string]string) (bool, error) {
+	_, err := s.modify(func(entries map[string]string) (bool, error) {
 		if _, exists := entries[identity]; !exists {
 			return false, fmt.Errorf("%w: %q", ErrNotFound, identity)
 		}
 		delete(entries, identity)
 		return true, nil
 	})
+	return err
 }
 
 // ForgetAt removes a mapping only when it still names the expected location.
@@ -190,7 +193,7 @@ func (s *Store) ForgetAt(identity, path string) error {
 		return fmt.Errorf("forget repository: %w: location must be absolute", ErrInvalid)
 	}
 	path = filepath.Clean(path)
-	return s.modify(func(entries map[string]string) (bool, error) {
+	_, err := s.modify(func(entries map[string]string) (bool, error) {
 		current, exists := entries[identity]
 		if !exists {
 			return false, fmt.Errorf("%w: %q", ErrNotFound, identity)
@@ -205,18 +208,20 @@ func (s *Store) ForgetAt(identity, path string) error {
 		delete(entries, identity)
 		return true, nil
 	})
+	return err
 }
 
-func (s *Store) modify(change func(map[string]string) (bool, error)) error {
+func (s *Store) modify(change func(map[string]string) (bool, error)) (bool, error) {
 	if s == nil {
-		return errors.New("nil registry store")
+		return false, errors.New("nil registry store")
 	}
-	return s.withLock(true, func() error {
+	var changed bool
+	err := s.withLock(true, func() error {
 		entries, err := s.read()
 		if err != nil {
 			return err
 		}
-		changed, err := change(entries)
+		changed, err = change(entries)
 		if err != nil {
 			return err
 		}
@@ -225,6 +230,7 @@ func (s *Store) modify(change func(map[string]string) (bool, error)) error {
 		}
 		return s.write(entries)
 	})
+	return changed && err == nil, err
 }
 
 // Readers and writers coordinate through one cross-process lock. This also

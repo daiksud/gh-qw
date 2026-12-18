@@ -25,12 +25,8 @@ func ParseIdentity(value string) (Identity, error) {
 	if len(parts) != 3 {
 		return Identity{}, errors.New("must contain exactly host, owner, and repository")
 	}
-	auth, err := parseAuthority(parts[0])
-	if err != nil {
+	if err := ValidateHost(parts[0]); err != nil {
 		return Identity{}, err
-	}
-	if auth.hostname != parts[0] || auth.port != "" {
-		return Identity{}, errors.New("host must already be canonical and contain no port")
 	}
 	if err := ValidateOwner(parts[1]); err != nil {
 		return Identity{}, err
@@ -39,6 +35,18 @@ func ParseIdentity(value string) (Identity, error) {
 		return Identity{}, err
 	}
 	return Identity{Host: parts[0], Owner: parts[1], Repo: parts[2]}, nil
+}
+
+// ValidateHost validates a canonical repository host without a transport port.
+func ValidateHost(host string) error {
+	auth, err := parseAuthority(host)
+	if err != nil {
+		return err
+	}
+	if auth.hostname != host || auth.port != "" {
+		return errors.New("host must already be canonical and contain no port")
+	}
+	return nil
 }
 
 // ValidateOwner validates one gh-qw repository-layout owner component.

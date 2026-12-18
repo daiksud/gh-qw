@@ -47,7 +47,7 @@ func TestRemovePreservesArbitraryRegistrationParent(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := store.Register("github.com/acme/dotfiles", repository); err != nil {
+			if _, err := store.Register("github.com/acme/dotfiles", repository); err != nil {
 				t.Fatal(err)
 			}
 			var stdout, stderr lockedBuffer
@@ -224,7 +224,7 @@ func TestCloneRejectsRegisteredLocationWithoutReuse(t *testing.T) {
 		t.Fatal(err)
 	}
 	missing := filepath.Join(base, "missing")
-	if err := store.Register("github.com/acme/api", missing); err != nil {
+	if _, err := store.Register("github.com/acme/api", missing); err != nil {
 		t.Fatal(err)
 	}
 	var stdout, stderr lockedBuffer

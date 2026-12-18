@@ -213,6 +213,7 @@ remain complete if a later item is invalid.
 
 ```text
 gh qw add [--move] [--cd] <local-repository-path>
+gh qw add --all
 gh qw add --worktree [--cd] [-R|--repo <repo>] [-b|-B] [--detach] [--orphan] [-f] <slot> [<commit-ish>]
 ```
 
@@ -239,12 +240,34 @@ leaves the completed move in place and reports the paths needed for recovery.
 `--worktree` selects a registered repository via `-R` or the current
 directory, determines the deterministic slot path, and delegates creation
 to Git. Git owns branch and worktree behavior; see the worktree-add details
-below for the remaining flags. Both successful modes print the resulting
-absolute path.
+below for the remaining flags. Each single-target operation prints the
+resulting absolute path.
 
 `--cd` enters the registered repository, the `--move` destination, or the new
 linked worktree after success. See [Shell navigation](#shell-navigation) for
 setup and failure behavior.
+
+### Register existing checkouts in bulk
+
+Run `gh qw add --all` without other arguments or options to scan the
+[configured root](configuration.md#precedence) (default `~/ghqw`). It registers
+existing nonbare main checkouts in place only when the relative directory name
+matches the canonical `<host>/<owner>/<repo>` identity from `origin` or the first
+configured remote. It skips the reserved `worktrees/` tree silently and never
+searches inside a checkout for more repositories.
+
+Files, symlinks, invalid layout entries, and directories without a suitable
+checkout or matching remote produce a warning on stderr. Remote probes keep
+Git's raw diagnostics private because they can include credentials. The scan continues
+and warnings alone return `0`. New registrations print one absolute path per
+line in directory traversal order, sorted by name at each level. Identical
+registrations produce no output. Running the command again can register a
+checkout previously removed with `forget`.
+
+Conflicting registrations keep their original mappings. The scan continues
+with independent entries and returns `1` for conflicts. An unreadable or
+missing root, a changed directory during validation, a Git startup failure,
+or a registry or output failure stops the scan. Completed registrations remain.
 
 ## forget
 

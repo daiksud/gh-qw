@@ -63,8 +63,10 @@ the first unoccupied numeric suffix. Atomically reserve the directory; Git
 remains authoritative for the registration and current branch.
 The explicit XDG location registry owns gh-qw's managed main-repository set.
 Git remains the source of truth for actual worktree registrations, and the
-filesystem for existing files. The configured root determines default placement;
-its contents are never scanned or imported into the managed set. Commands read
+filesystem for existing files. The configured root determines default placement.
+Only an explicit [`add --all`](cli.md#register-existing-checkouts-in-bulk) scans
+its layout for registration. The registry reports new mappings under its writer
+lock so concurrent scans cannot both claim the same insertion. Commands read
 the registry directly; each picker, confirmation, and mutation revalidation
 phase reads a fresh inventory.
 
