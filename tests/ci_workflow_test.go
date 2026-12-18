@@ -22,12 +22,18 @@ func TestNativePRCheckAggregate(t *testing.T) {
 		t.Fatal(err)
 	}
 	workflow := string(data)
+	for _, forbidden := range []string{"gh pr ready", "pull-requests: write", "contents: write"} {
+		if strings.Contains(workflow, forbidden) {
+			t.Fatalf("product CI must preserve PR readiness and use read-only permissions, found %q", forbidden)
+		}
+	}
 	_, aggregate, ok := strings.Cut(workflow, "\n  ci-pr:\n")
 	if !ok {
 		t.Fatal("missing native aggregate")
 	}
+	names := []string{"resolve", "commit-stage", "acceptance-stage"}
 	for _, required := range []string{
-		"    needs: [draft, resolve, commit-stage, ready, acceptance-stage]\n",
+		"    needs: [" + strings.Join(names, ", ") + "]\n",
 		"    if: always()\n",
 		"    permissions: {}\n",
 		"          RESULTS: ${{ toJSON(needs) }}\n",
@@ -66,13 +72,15 @@ func TestNativePRCheckAggregate(t *testing.T) {
 	if _, err := exec.LookPath("jq"); err != nil {
 		t.Fatal(err)
 	}
-	names := []string{"draft", "resolve", "commit-stage", "ready", "acceptance-stage"}
 	run := func(t *testing.T, affected, result string, wantOK bool) {
 		t.Helper()
 		results := map[string]map[string]string{}
 		for _, name := range names {
 			value := "success"
 			if name == affected {
+				if result == "missing" {
+					continue
+				}
 				value = result
 			}
 			results[name] = map[string]string{"result": value}
@@ -91,7 +99,7 @@ func TestNativePRCheckAggregate(t *testing.T) {
 	}
 	t.Run("all-success", func(t *testing.T) { run(t, "", "", true) })
 	for _, name := range names {
-		for _, result := range []string{"failure", "skipped", "cancelled"} {
+		for _, result := range []string{"failure", "skipped", "cancelled", "missing"} {
 			t.Run(fmt.Sprintf("%s-%s", name, result), func(t *testing.T) { run(t, name, result, false) })
 		}
 	}
