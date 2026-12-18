@@ -1,7 +1,7 @@
 name: Labeler
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
@@ -14,13 +14,24 @@ concurrency:
 
 jobs:
   labeler:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.actor != 'dependabot[bot]'
     runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
-      # Read the trusted base branch's rules. Never check out or execute PR
-      # code in this write-capable pull_request_target workflow.
+      # Labeler's API fallback would load rules from the PR merge commit.
+      - name: Read label rules from the base commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/labeler.yml?ref=$BASE_SHA" \
+            --header 'Accept: application/vnd.github.raw+json' > "$RUNNER_TEMP/labeler.yml"
       - name: Synchronize the documentation label
         uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
         with:
+          configuration-path: ${{ runner.temp }}/labeler.yml
           sync-labels: true
           dot: true
