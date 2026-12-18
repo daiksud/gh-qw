@@ -100,13 +100,14 @@ The managed set is `accessibility`, `bug`, `documentation`, `duplicate`,
 remain unmanaged. Removing a label from the declaration does not delete it.
 
 Bug and feature Issue forms assign `bug` and `enhancement`; maintenance tasks
-have no initial label. The [Labeler](../.github/workflows/labeler.yml) is
-configured to synchronize only `documentation`, using the trusted base branch's
-[path rules](../.github/labeler.yml). It adds that label when every changed file
-is documentation and removes it when the rule stops matching. Dependabot uses
-its default labels without an explicit `labels` override. Reviewers choose
-Conventional Commit types independently; labels do not determine release
-versions or release-note categories.
+have no initial label. The [Labeler](../.github/workflows/labeler.yml) runs on
+`pull_request` events for branches in this repository. It reads the
+[path rules](../.github/labeler.yml) from the PR's base commit without checking
+out PR code. It adds `documentation` when every changed file is documentation
+and removes it when the rule stops matching. Labeler skips fork PRs, PRs
+authored by Dependabot, and events triggered by Dependabot. Dependabot uses
+its default labels. Reviewers choose Conventional Commit types independently
+of labels, which have no effect on release versions or release-note categories.
 
 Labeler is pinned to the published v7.0.0 release. With `sync-labels: true`,
 that version replaces the complete PR label set after reading existing labels.
