@@ -11,7 +11,6 @@ import (
 	"github.com/daiksud/gh-qw/internal/fsidentity"
 	"github.com/daiksud/gh-qw/internal/gitcmd"
 	"github.com/daiksud/gh-qw/internal/movement"
-	"github.com/daiksud/gh-qw/internal/physicalpath"
 	"github.com/daiksud/gh-qw/internal/registry"
 	"github.com/daiksud/gh-qw/internal/repospec"
 )
@@ -39,6 +38,7 @@ func checkLayoutDirectories(dirs []layoutDirectory) error {
 type addAllScan struct {
 	root      string
 	deps      RepositoryMoveDependencies
+	probeGit  RepositoryMoveGit
 	conflicts []error
 }
 
@@ -47,7 +47,14 @@ func addAllRepositories(ctx context.Context, deps RepositoryMoveDependencies) er
 	if err != nil {
 		return err
 	}
-	scan := addAllScan{root: roots.RepositoryRoot, deps: deps}
+	scan := addAllScan{root: roots.RepositoryRoot, deps: deps, probeGit: deps.Git}
+	// Expected probe failures can include credentials or misleading fatal
+	// diagnostics. Emit a path-specific warning without changing the shared runner.
+	if runner, ok := deps.Git.(*gitcmd.Runner); ok {
+		quiet := *runner
+		quiet.Stderr = io.Discard
+		scan.probeGit = &quiet
+	}
 	err = scan.walk(ctx, scan.root, nil)
 	return errors.Join(append(scan.conflicts, err)...)
 }
@@ -94,14 +101,14 @@ func (s *addAllScan) walk(ctx context.Context, dir string, parents []layoutDirec
 			if entry.Name() != ".git" || (!entry.IsDir() && !entry.Type().IsRegular()) {
 				continue
 			}
-			// A stray .git entry must not hide valid sibling checkouts.
-			top, _, err := gitcmd.RepositoryPaths(ctx, s.deps.Git, dir)
-			if err != nil {
-				if _, exited := gitcmd.CommandExitCode(err); !exited || ctx.Err() != nil {
-					return err
-				}
-			} else if physicalpath.SamePath(top, dir) {
+			// Check the marker itself. Ordinary discovery can fail for a real
+			// checkout because of ownership or configuration errors.
+			_, err := s.probeGit.OutputDir(ctx, dir, "rev-parse", "--resolve-git-dir", ".git")
+			if err == nil {
 				return s.warn(dir, "expected a checkout at <host>/<owner>/<repo> depth")
+			}
+			if _, exited := gitcmd.CommandExitCode(err); !exited || ctx.Err() != nil {
+				return fmt.Errorf("inspect Git metadata at %q: %w", dir, err)
 			}
 			break
 		}
@@ -156,15 +163,7 @@ func (s *addAllScan) register(ctx context.Context, path string, parents []layout
 	if snapshot.Path != path {
 		return fmt.Errorf("checkout path changed during scan: %q", path)
 	}
-	// Git can include credentials in diagnostics when it rejects a URL.
-	// Keep this probe private without changing the shared runner.
-	remoteGit := s.deps.Git
-	if runner, ok := remoteGit.(*gitcmd.Runner); ok {
-		quiet := *runner
-		quiet.Stderr = io.Discard
-		remoteGit = &quiet
-	}
-	spec, err := repositoryMoveRemoteSpec(ctx, remoteGit, path, s.root)
+	spec, err := repositoryMoveRemoteSpec(ctx, s.probeGit, path, s.root)
 	switch {
 	case ctx.Err() != nil:
 		return ctx.Err()

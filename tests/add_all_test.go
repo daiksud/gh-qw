@@ -112,6 +112,23 @@ func TestCLIAddAllWarnsAboutStrayGitDirectoryAndRegistersSiblings(t *testing.T) 
 	assertAddAllWarning(t, result.stderr, stray)
 }
 
+func TestCLIAddAllStopsAtCheckoutWhenGitDiscoveryFails(t *testing.T) {
+	fixture := newCLIFixture(t)
+	owner := filepath.Join(fixture.repository, "github.com", "acme")
+	fixture.runGit(t, "", "init", owner)
+	fixture.initRepository(t, filepath.Join(owner, "widget"), "https://"+testIdentity, false)
+	// Ordinary discovery fails, but the Git directory still identifies a checkout.
+	if err := os.WriteFile(filepath.Join(owner, ".git", "config"), []byte("[incomplete\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	result := fixture.runCLI(t, "add", "--all")
+	assertStatus(t, result, 0)
+	assertStdout(t, result, "")
+	assertAddAllWarning(t, result.stderr, owner)
+	assertStdout(t, fixture.runCLI(t, "list"), "")
+}
+
 func TestCLIAddAllStopsAtMisplacedLinkedCheckout(t *testing.T) {
 	fixture := newCLIFixture(t)
 	source := filepath.Join(fixture.base, "source")
