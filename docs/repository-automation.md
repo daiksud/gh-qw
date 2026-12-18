@@ -187,10 +187,12 @@ The `ci-pr` commit stage builds one candidate on each native platform; its
 acceptance stage verifies and tests those exact transferred bytes without
 rebuilding the product. The candidate is the immutable PR HEAD, including the
 checkout, artifact names, and source/digest manifests. Opening, reopening, or
-pushing to the PR runs Draft, Commit, Ready, and Acceptance in one workflow.
+pushing to a PR triggers validation for both draft and ready PRs. Authors
+decide when to request review. Product CI has read-only permissions and
+leaves the PR's review state unchanged.
 
-Title/body edits trigger PRLint only. They do not create a product-CI workflow
-run or check suite, change Draft/Ready state, or cancel product validation.
+Editing only the title or body triggers PRLint without starting a new
+product CI run or cancelling validation in progress.
 `ci-pr` has one fixed native job name in one workflow; metadata-only skipped
 jobs and other workflows do not publish replacement `ci-pr` checks.
 
@@ -208,8 +210,6 @@ The native `ci-pr` aggregate uses `always()` and requires every prerequisite
 to succeed, including after cancellation; it has no write token. The
 `ci-push` workflow runs the same Commit and Acceptance stages for `main`
 and finishes with its own `ci-push` aggregate job.
-Fork and Dependabot pull requests that cannot change Draft/Ready state are not
-supported; a maintainer must handle them manually without a privileged fallback.
 
 Product CI builds and accepts Linux amd64 on `ubuntu-latest`, macOS arm64 on
 `macos-latest`, and Windows amd64 on `windows-latest`. Target metadata retains
