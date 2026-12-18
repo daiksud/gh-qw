@@ -23,7 +23,7 @@ func New(t testing.TB, repositories ...local.Repository) *Registry {
 		t.Fatal(err)
 	}
 	for _, repository := range repositories {
-		if err := store.Register(repository.Identity, repository.Path); err != nil {
+		if _, err := store.Register(repository.Identity, repository.Path); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -45,9 +45,10 @@ func (store *Registry) List() (map[string]string, error) {
 	return store.Store.List()
 }
 
-func (store *Registry) Register(identity, path string) error {
+func (store *Registry) Register(identity, path string) (bool, error) {
 	if store.OnRegister != nil {
-		return store.OnRegister(identity, path)
+		err := store.OnRegister(identity, path)
+		return err == nil, err
 	}
 	return store.Store.Register(identity, path)
 }

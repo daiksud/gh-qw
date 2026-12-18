@@ -24,7 +24,7 @@ not a provisioned development environment.
 
 | User activity | Burden gh-qw reduces | Current support |
 | --- | --- | --- |
-| Start work | Find the repository and choose where to put its checkout. | `clone` lists or selects an owner's repositories and acquires one at a managed destination; `add` registers an existing checkout in place or moves it with `--move`. |
+| Start work | Find the repository and choose where to put its checkout. | `clone` lists or selects an owner's repositories and acquires one at a managed destination. `add` registers existing checkouts individually or in bulk, or moves one with `--move`. |
 | Work in parallel | Choose and keep track of a separate directory for another task. | `add --worktree` places a linked worktree at a predictable, automatically allocated slot. |
 | Resume work | Remember a full path or search directories across repositories. | `list` exposes registered repository and Git worktree locations, offers selection through external `fzf`, and can enter the selected directory through shell integration. |
 | Finish work | Identify the intended cleanup target and understand what was removed. | `remove` accepts an explicit target or offers candidates through external `fzf`, then applies its safety rules and reports failures or partial results. |

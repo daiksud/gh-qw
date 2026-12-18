@@ -76,6 +76,10 @@ The name combines `host-owner-repo-branch`, replacing punctuation (including
 dots and slashes) with hyphens. If occupied, `-1`, `-2`, and so on are tried
 automatically. The original Git branch name is unchanged.
 
+If you already keep checkouts in this layout, run `gh qw add --all` to register
+them in place. It prints newly registered paths and warns about entries it skips.
+You can run it again after adding more checkouts.
+
 Optional configuration in `~/.config/ghqw/config.toml`:
 
 ```toml
@@ -92,7 +96,7 @@ are described in the
 | Command | Result |
 | --- | --- |
 | `clone` | Acquire and register a new repository; supply an owner to list or choose a repository. |
-| `add` | Register a local repository; `--move` relocates it; `--worktree` adds a linked worktree; `--cd` navigates there with shell integration. |
+| `add` | Register a local repository or use `--all` for the configured layout. Use `--move` to relocate one checkout, `--worktree` to add a linked worktree, or `--cd` to navigate to a single result. |
 | `list` | List or select registered repositories; `--worktree` selects worktrees, `--gone` filters them, `--all` includes both, and `--cd` enters the selected directory. |
 | `forget` | Unregister a repository without deleting its files. |
 | `root` | Print the repository placement root. |

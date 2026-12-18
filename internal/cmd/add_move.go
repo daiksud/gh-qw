@@ -325,6 +325,11 @@ func repositoryMoveRemoteSpec(
 	return spec, nil
 }
 
+var (
+	errNoRepositoryRemote = errors.New("repository has no configured remote")
+	errInvalidRemoteURL   = errors.New("invalid repository remote URL")
+)
+
 func repositoryMoveRemoteURL(
 	ctx context.Context,
 	git RepositoryMoveGit,
@@ -339,7 +344,7 @@ func repositoryMoveRemoteURL(
 		return "", err
 	}
 	if len(remotes) == 0 {
-		return "", errors.New("repository has no configured remote")
+		return "", errNoRepositoryRemote
 	}
 
 	selected := remotes[0]
@@ -355,10 +360,10 @@ func repositoryMoveRemoteURL(
 	}
 	urls, err := repositoryMoveOutputLines(output, "remote URL")
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%w: %w", errInvalidRemoteURL, err)
 	}
 	if len(urls) != 1 {
-		return "", fmt.Errorf("remote %q returned %d URLs, want exactly one", selected, len(urls))
+		return "", fmt.Errorf("%w: remote %q returned %d URLs, want exactly one", errInvalidRemoteURL, selected, len(urls))
 	}
 	return urls[0], nil
 }

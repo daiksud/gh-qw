@@ -97,7 +97,10 @@ func InspectRepository(
 
 	bareOutput, err := git.OutputDir(ctx, physicalPath, "rev-parse", "--is-bare-repository")
 	if err != nil {
-		return RepositorySnapshot{}, fmt.Errorf("%w at %q: %v", ErrNotRepository, physicalPath, err)
+		if _, exited := gitcmd.CommandExitCode(err); !exited || ctx.Err() != nil {
+			return RepositorySnapshot{}, fmt.Errorf("inspect repository %q: %w", physicalPath, err)
+		}
+		return RepositorySnapshot{}, fmt.Errorf("%w at %q: %w", ErrNotRepository, physicalPath, err)
 	}
 	bare, err := parseGitBoolean(bareOutput, "bare-repository state")
 	if err != nil {

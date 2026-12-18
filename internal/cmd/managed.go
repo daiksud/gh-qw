@@ -17,7 +17,7 @@ import (
 // Git worktree and branch metadata is never persisted here.
 type LocationRegistry interface {
 	List() (map[string]string, error)
-	Register(identity, path string) error
+	Register(identity, path string) (bool, error)
 	Relocate(identity, previous, next string) error
 	Forget(identity string) error
 	ForgetAt(identity, path string) error
@@ -124,10 +124,10 @@ func (dynamicLocationRegistry) List() (map[string]string, error) {
 	return store.List()
 }
 
-func (dynamicLocationRegistry) Register(identity, path string) error {
+func (dynamicLocationRegistry) Register(identity, path string) (bool, error) {
 	store, err := defaultLocationRegistry()
 	if err != nil {
-		return err
+		return false, err
 	}
 	return store.Register(identity, path)
 }

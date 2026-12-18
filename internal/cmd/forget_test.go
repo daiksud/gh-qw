@@ -44,7 +44,7 @@ func TestNewForgetCommandRemovesDanglingLocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	identity := "github.com/acme/api"
-	if err := store.Register(identity, filepath.Join(alias, "repo")); err != nil {
+	if _, err := store.Register(identity, filepath.Join(alias, "repo")); err != nil {
 		t.Fatal(err)
 	}
 
