@@ -75,21 +75,41 @@ func TestCLIAddAllWarnsAndContinuesPastInvalidEntries(t *testing.T) {
 	invalid := filepath.Join(owner, "invalid")
 	fixture.initRepository(t, invalid, "https://user:private-token@github.com/acme/invalid", false)
 
+	rejected := filepath.Join(owner, "rejected")
+	fixture.initRepository(t, rejected, "https://private-token:x-oauth-basic@github.com/acme/rejected", false)
+	fixture.runGit(t, rejected, "config", "transfer.credentialsInUrl", "die")
+
 	result := fixture.runCLI(t, "add", "--all")
 	assertStatus(t, result, 0)
 	assertStdout(t, result, filepath.ToSlash(widget)+"\n")
 	for _, path := range []string{
-		file, badHost, badOwner, badName, plain, misplaced, bare, linked, emptyURL, noRemote, mismatch, invalid,
+		file, badHost, badOwner, badName, plain, misplaced, bare, linked, emptyURL, noRemote, mismatch, invalid, rejected,
 	} {
 		assertAddAllWarning(t, result.stderr, path)
 		assertPathExists(t, path)
 	}
 	if strings.Contains(result.stderr, "private-token") {
-		t.Fatalf("remote password in diagnostic: %q", result.stderr)
+		t.Fatal("remote credentials in diagnostic")
 	}
 	listed := fixture.runCLI(t, "list")
 	assertStatus(t, listed, 0)
 	assertStdout(t, listed, testIdentity+"\n")
+}
+
+func TestCLIAddAllWarnsAboutStrayGitDirectoryAndRegistersSiblings(t *testing.T) {
+	fixture := newCLIFixture(t)
+	owner := filepath.Join(fixture.repository, "github.com", "acme")
+	repo := filepath.Join(owner, "widget")
+	fixture.initRepository(t, repo, "https://"+testIdentity, false)
+	stray := filepath.Join(owner, ".git")
+	if err := os.Mkdir(stray, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	result := fixture.runCLI(t, "add", "--all")
+	assertStatus(t, result, 0)
+	assertStdout(t, result, filepath.ToSlash(repo)+"\n")
+	assertAddAllWarning(t, result.stderr, stray)
 }
 
 func TestCLIAddAllStopsAtMisplacedLinkedCheckout(t *testing.T) {

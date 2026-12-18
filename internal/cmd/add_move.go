@@ -356,6 +356,11 @@ func repositoryMoveRemoteURL(
 	}
 	output, err = git.OutputDir(ctx, source, "remote", "get-url", selected)
 	if err != nil {
+		// Git may reject the selected URL before it reaches the parser.
+		if _, exited := gitcmd.CommandExitCode(err); exited && ctx.Err() == nil &&
+			!errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+			return "", fmt.Errorf("%w: %w", errInvalidRemoteURL, err)
+		}
 		return "", fmt.Errorf("read URL for remote %q: %w", selected, err)
 	}
 	urls, err := repositoryMoveOutputLines(output, "remote URL")

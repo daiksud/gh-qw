@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
 	"github.com/daiksud/gh-qw/internal/fsidentity"
 	"github.com/daiksud/gh-qw/internal/gitcmd"
 	"github.com/daiksud/gh-qw/internal/movement"
+	"github.com/daiksud/gh-qw/internal/physicalpath"
 	"github.com/daiksud/gh-qw/internal/registry"
 	"github.com/daiksud/gh-qw/internal/repospec"
 )
@@ -89,21 +91,19 @@ func (s *addAllScan) walk(ctx context.Context, dir string, parents []layoutDirec
 			return s.warn(dir, "empty layout directory")
 		}
 		for _, entry := range entries {
-			if entry.Name() != ".git" {
+			if entry.Name() != ".git" || (!entry.IsDir() && !entry.Type().IsRegular()) {
 				continue
 			}
-			if entry.Type().IsRegular() {
-				// Let Git distinguish a worktree pointer from a stray file.
-				if _, _, err := gitcmd.RepositoryPaths(ctx, s.deps.Git, dir); err != nil {
-					if _, exited := gitcmd.CommandExitCode(err); exited && ctx.Err() == nil {
-						continue
-					}
+			// A stray .git entry must not hide valid sibling checkouts.
+			top, _, err := gitcmd.RepositoryPaths(ctx, s.deps.Git, dir)
+			if err != nil {
+				if _, exited := gitcmd.CommandExitCode(err); !exited || ctx.Err() != nil {
 					return err
 				}
-			} else if !entry.IsDir() {
-				continue
+			} else if physicalpath.SamePath(top, dir) {
+				return s.warn(dir, "expected a checkout at <host>/<owner>/<repo> depth")
 			}
-			return s.warn(dir, "expected a checkout at <host>/<owner>/<repo> depth")
+			break
 		}
 	}
 	for _, entry := range entries {
@@ -117,6 +117,8 @@ func (s *addAllScan) walk(ctx context.Context, dir string, parents []layoutDirec
 			err = s.warn(path, "expected a directory")
 		} else if depth == 0 && entry.Name() == "worktrees" {
 			continue
+		} else if entry.Name() == ".git" {
+			err = s.warn(path, "unexpected Git metadata in the repository layout")
 		} else if invalid := validate[depth](entry.Name()); invalid != nil {
 			err = s.warn(path, invalid.Error())
 		} else {
@@ -154,14 +156,28 @@ func (s *addAllScan) register(ctx context.Context, path string, parents []layout
 	if snapshot.Path != path {
 		return fmt.Errorf("checkout path changed during scan: %q", path)
 	}
-	spec, err := repositoryMoveRemoteSpec(ctx, s.deps.Git, path, s.root)
+	// Git can include credentials in diagnostics when it rejects a URL.
+	// Keep this probe private without changing the shared runner.
+	remoteGit := s.deps.Git
+	if runner, ok := remoteGit.(*gitcmd.Runner); ok {
+		quiet := *runner
+		quiet.Stderr = io.Discard
+		remoteGit = &quiet
+	}
+	spec, err := repositoryMoveRemoteSpec(ctx, remoteGit, path, s.root)
 	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
 	case errors.Is(err, errNoRepositoryRemote):
 		return s.warn(path, err.Error())
 	case errors.Is(err, repospec.ErrUsage), errors.Is(err, errInvalidRemoteURL):
 		// The parser's input may contain credentials.
 		return s.warn(path, "invalid repository remote")
 	case err != nil:
+		var commandErr *gitcmd.CommandError
+		if errors.As(err, &commandErr) {
+			return fmt.Errorf("identify checkout %q: %w", path, commandErr)
+		}
 		return fmt.Errorf("identify checkout %q: %w", path, err)
 	}
 	if filepath.Join(s.root, spec.Host, spec.Owner, spec.Repo) != path {

@@ -257,7 +257,8 @@ configured remote. It skips the reserved `worktrees/` tree silently and never
 searches inside a checkout for more repositories.
 
 Files, symlinks, invalid layout entries, and directories without a suitable
-checkout or matching remote produce a warning on stderr. The scan continues
+checkout or matching remote produce a warning on stderr. Remote probes keep
+Git's raw diagnostics private because they can include credentials. The scan continues
 and warnings alone return `0`. New registrations print one absolute path per
 line in directory traversal order, sorted by name at each level. Identical
 registrations produce no output. Running the command again can register a
